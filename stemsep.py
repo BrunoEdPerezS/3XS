@@ -724,6 +724,11 @@ def build_parser(defaults: dict) -> argparse.ArgumentParser:
         help="sum: suma de stems; subtract: mix - guitarra; ensemble: promedio B/C",
     )
     parser.add_argument(
+        "--skip-stage1",
+        action="store_true",
+        help="Omite SCNet (requiere --compose subtract y --guitar-input mix)",
+    )
+    parser.add_argument(
         "--no-tta",
         action="store_true",
         default=bool(defaults.get("no_tta", False)),
@@ -848,6 +853,7 @@ def main(argv: list[str] | None = None) -> int:
                 cascade_gain=args.cascade_gain,
                 cascade_band=cascade_band,
                 no_tta=args.no_tta and not args.tta,
+                skip_stage1=args.skip_stage1,
             )
         except models.ModelError as exc:
             print(f"Error de modelos: {exc}")

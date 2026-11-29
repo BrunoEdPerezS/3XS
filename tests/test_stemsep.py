@@ -224,6 +224,7 @@ class TestCli(unittest.TestCase):
                 "0.7",
                 "--cascade-band",
                 "80-1500",
+                "--skip-stage1",
             ]
         )
         self.assertEqual(args.compose, "ensemble")
@@ -231,6 +232,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(args.cascade, 2)
         self.assertAlmostEqual(args.cascade_gain, 0.7)
         self.assertEqual(args.cascade_band, "80-1500")
+        self.assertTrue(args.skip_stage1)
 
     def test_cascade_band_parsing(self):
         from stemsep import _bandpass
