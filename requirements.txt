@@ -2,4 +2,5 @@ demucs
 soundfile
 numpy
 julius
+tqdm
 msst[mel_band_roformer]

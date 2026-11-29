@@ -348,6 +348,46 @@ Es la misma condición que usa la aplicación para el modo Guitarra.
 Los valores por defecto se leen de `config.json` y pueden sobrescribirse con
 flags.
 
+### 7.3 Automatización por carpetas
+
+`scripts/separate_backings.py` procesa una biblioteca con esta estructura:
+
+```text
+Audio/
+└── Instrumento/
+    └── Cancion/
+        ├── RAW/          WAV o MP3 de entrada
+        └── Backings/     resultados
+```
+
+Para cada archivo de `RAW` genera en `Backings`:
+
+```text
+<Cancion>_full.<ext>
+<Cancion>_guitar.wav
+<Cancion>_noguitar.wav
+```
+
+Uso:
+
+```bash
+# Solo muestra el plan, las duraciones y el tiempo estimado
+python scripts/separate_backings.py --audio-root "D:\ruta\Audio" --plan
+
+# Procesa con confirmación
+python scripts/separate_backings.py --audio-root "D:\ruta\Audio" --run
+
+# Procesa sin confirmación
+python scripts/separate_backings.py --audio-root "D:\ruta\Audio" --run --yes
+
+# Reprocesa salidas existentes
+python scripts/separate_backings.py --audio-root "D:\ruta\Audio" --run --force
+```
+
+Durante la ejecución muestra dos barras: una general (`Canciones: 1/9`) y otra
+con el progreso, etapa y ETA de la canción actual. El detalle está en
+`scripts/README.md`.
+
 ## 8. Salidas y nombres de archivo
 
 ### 8.1 Aplicación de escritorio
@@ -421,6 +461,7 @@ server.py         API local con FastAPI y SSE
 desktop.py        Ventana pywebview y puente con JavaScript
 web/              Interfaz HTML, CSS y JavaScript
 assets/           Iconos de la aplicación
+scripts/          Automatización batch y documentación de uso
 tests/            Pruebas unitarias y de API
 config.json       Defaults de la CLI
 requirements*.txt Dependencias
