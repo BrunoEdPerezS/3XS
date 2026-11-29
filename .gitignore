@@ -21,3 +21,9 @@ resources/*.asd
 # OS
 .DS_Store
 Thumbs.db
+
+# Build / app
+dist/
+build/
+.pytest_cache/
+*.log

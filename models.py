@@ -180,10 +180,16 @@ def ensure_model(
     return config_path, ckpt_path
 
 
-def low_memory_config(
-    config_path: Path, models_dir: Optional[Path] = None
+def config_override(
+    config_path: Path,
+    updates: Optional[dict],
+    models_dir: Optional[Path] = None,
 ) -> Path:
-    """Copia el YAML con inference.batch_size=1 para GPUs chicas."""
+    """Copia el YAML aplicando overrides en la seccion `inference`."""
+    if not updates:
+        return config_path
+    import json
+
     import yaml
 
     base = Path(models_dir) if models_dir else DEFAULT_MODELS_DIR
@@ -191,17 +197,27 @@ def low_memory_config(
         base = ROOT / base
     out_dir = base / "_configs"
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"{config_path.stem}.batch1.yaml"
-    if out_path.exists():
-        return out_path
+    tag = hashlib.sha1(
+        json.dumps(updates, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()[:8]
+    out_path = out_dir / f"{config_path.stem}.{tag}.yaml"
 
     with open(config_path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f) or {}
     inference = cfg.setdefault("inference", {})
-    inference["batch_size"] = 1
+    for key, value in updates.items():
+        if value is not None:
+            inference[key] = value
     with open(out_path, "w", encoding="utf-8") as f:
         yaml.safe_dump(cfg, f, sort_keys=False)
     return out_path
+
+
+def low_memory_config(
+    config_path: Path, models_dir: Optional[Path] = None
+) -> Path:
+    """Copia el YAML con inference.batch_size=1 para GPUs chicas."""
+    return config_override(config_path, {"batch_size": 1}, models_dir)
 
 
 def main(argv: Optional[list[str]] = None) -> int:

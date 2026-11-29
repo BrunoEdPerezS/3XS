@@ -21,6 +21,7 @@ import numpy as np
 import soundfile as sf
 
 import models
+import progress
 
 ROOT = Path(__file__).resolve().parent
 AUDIO_EXTS = (".wav", ".mp3")
@@ -276,13 +277,20 @@ def _msst_separator(
     models_dir: Path,
     use_tta: bool,
     low_memory: bool = False,
+    overrides: dict | None = None,
+    shifts: int | None = None,
 ):
     from msst import Separator
 
     spec = models.get_spec(key)
     config_path, ckpt_path = models.ensure_model(key, models_dir)
+    if overrides:
+        config_path = models.config_override(config_path, overrides, models_dir)
+        print(f"  overrides {overrides}")
     if low_memory:
-        config_path = models.low_memory_config(config_path, models_dir)
+        config_path = models.config_override(
+            config_path, {"batch_size": 1}, models_dir
+        )
         print("  usando config de baja memoria (batch_size=1)")
 
     return Separator(
@@ -292,8 +300,8 @@ def _msst_separator(
         device_ids=0,
         force_cpu=not use_cuda(device),
         use_tta=use_tta,
-        bigshifts=quality_params(quality)["shifts"],
-        detailed_progress=False,
+        bigshifts=int(shifts or quality_params(quality)["shifts"]),
+        detailed_progress=progress.enabled(),
     )
 
 
@@ -305,12 +313,17 @@ def _run_msst(
     models_dir: Path,
     use_tta: bool,
     sample_rate: int = 44100,
+    overrides: dict | None = None,
+    shifts: int | None = None,
 ):
     """Ejecuta un Separator; si hay OOM reintenta con batch_size=1."""
     for attempt, low_memory in enumerate((False, True)):
         sep = None
         try:
-            sep = _msst_separator(key, device, quality, models_dir, use_tta, low_memory)
+            sep = _msst_separator(
+                key, device, quality, models_dir, use_tta, low_memory,
+                overrides=overrides, shifts=shifts,
+            )
             if isinstance(payload, Path):
                 out = sep.separate_file(payload)
             else:
@@ -338,9 +351,12 @@ def run_stage1(
     device: str,
     quality: str,
     models_dir: Path,
+    overrides: dict | None = None,
+    shifts: int | None = None,
 ) -> dict[str, np.ndarray]:
     return _run_msst(
-        stage1_key, input_path, device, quality, models_dir, use_tta=False
+        stage1_key, input_path, device, quality, models_dir,
+        use_tta=False, overrides=overrides, shifts=shifts,
     )
 
 
@@ -352,6 +368,8 @@ def run_guitar_stage(
     models_dir: Path,
     sample_rate: int = 44100,
     no_tta: bool = False,
+    overrides: dict | None = None,
+    shifts: int | None = None,
 ) -> dict[str, np.ndarray]:
     q = quality_params(quality)
     out = _run_msst(
@@ -362,6 +380,8 @@ def run_guitar_stage(
         models_dir,
         use_tta=q["tta"] and not no_tta,
         sample_rate=sample_rate,
+        overrides=overrides,
+        shifts=shifts,
     )
     guitar = out.get("guitar")
     if guitar is None:
@@ -385,6 +405,15 @@ def _bandpass(audio: np.ndarray, lo: float, hi: float, sr: int) -> np.ndarray:
     return sosfilt(sos, audio, axis=-1).astype(np.float32)
 
 
+class JobCancelled(RuntimeError):
+    """El usuario cancelo el job."""
+
+
+def _check_cancel(cancel_check) -> None:
+    if cancel_check is not None and cancel_check():
+        raise JobCancelled("Cancelado por el usuario")
+
+
 def separate_msst(
     input_path: Path,
     stage1_key: str,
@@ -399,6 +428,12 @@ def separate_msst(
     cascade_band: tuple[float, float] | None = None,
     no_tta: bool = False,
     ensemble: bool = False,
+    skip_stage1: bool = False,
+    stage1_overrides: dict | None = None,
+    guitar_overrides: dict | None = None,
+    stage1_shifts: int | None = None,
+    guitar_shifts: int | None = None,
+    cancel_check=None,
 ) -> dict:
     if guitar_input not in ("other", "mix"):
         raise StemsepError("--guitar-input debe ser 'other' o 'mix'")
@@ -406,33 +441,58 @@ def separate_msst(
         raise StemsepError("--compose debe ser sum, subtract o ensemble")
     if ensemble:
         compose = "ensemble"
+    if skip_stage1 and (compose != "subtract" or guitar_input != "mix"):
+        raise StemsepError(
+            "skip_stage1 requiere compose=subtract y guitar_input=mix"
+        )
 
     audio, sr = load_audio(input_path)
     if sr != 44100:
         print(f"Aviso: entrada a {sr} Hz, se procesa y exporta a 44100 Hz")
     in_sr = sr
+    stage1 = None
 
-    print(f"Etapa 1: {stage1_key} en {'cuda' if use_cuda(device) else 'cpu'} ...")
-    t0 = time.time()
-    stage1 = run_stage1(input_path, stage1_key, device, quality, models_dir)
-    t1 = time.time()
-    print(f"  etapa 1 lista en {t1 - t0:.1f}s: {', '.join(sorted(stage1))}")
+    if skip_stage1:
+        print("Modo guitarra: se omite la etapa 1 (SCNet)")
+        progress.begin("guitar", 0.0, 0.85)
+        progress.message("Guitarra sobre el mix")
+        out_channels, out_samples = audio.shape[0], audio.shape[1]
+        t0 = t1 = time.time()
+    else:
+        _check_cancel(cancel_check)
+        progress.begin("stage1", 0.0, 0.70)
+        progress.message(f"Etapa 1: {stage1_key}")
+        print(f"Etapa 1: {stage1_key} en {'cuda' if use_cuda(device) else 'cpu'} ...")
+        t0 = time.time()
+        stage1 = run_stage1(
+            input_path, stage1_key, device, quality, models_dir,
+            overrides=stage1_overrides, shifts=stage1_shifts,
+        )
+        t1 = time.time()
+        print(f"  etapa 1 lista en {t1 - t0:.1f}s: {', '.join(sorted(stage1))}")
 
-    out = np.asarray(stage1["vocals"])
-    if out.ndim == 1:
-        out = out[None, :]
-    out_channels, out_samples = out.shape[0], out.shape[1]
+        out = np.asarray(stage1["vocals"])
+        if out.ndim == 1:
+            out = out[None, :]
+        out_channels, out_samples = out.shape[0], out.shape[1]
 
+    _check_cancel(cancel_check)
     if compose == "ensemble":
+        progress.begin("guitar", 0.70, 0.22)
+        progress.message("Guitarra sobre 'other' (ensemble)")
         print("Etapa 2a: guitarra sobre 'other' ...")
         out_other = run_guitar_stage(
             stage1["other"], guitar_key, device, quality, models_dir,
             sample_rate=in_sr, no_tta=no_tta,
+            overrides=guitar_overrides, shifts=guitar_shifts,
         )
+        _check_cancel(cancel_check)
+        progress.message("Guitarra sobre 'mix' (ensemble)")
         print("Etapa 2b: guitarra sobre 'mix' ...")
         out_mix = run_guitar_stage(
             audio, guitar_key, device, quality, models_dir,
             sample_rate=in_sr, no_tta=no_tta,
+            overrides=guitar_overrides, shifts=guitar_shifts,
         )
         guitar = 0.5 * (
             _fit(out_other["guitar"], out_channels, out_samples)
@@ -443,10 +503,15 @@ def separate_msst(
         mode_label = "ensemble"
     else:
         bus = audio if guitar_input == "mix" else stage1["other"]
+        base_pct = 0.0 if skip_stage1 else 0.70
+        span_pct = 0.85 if skip_stage1 else 0.22
+        progress.begin("guitar", base_pct, span_pct)
+        progress.message(f"Guitarra sobre '{guitar_input}'")
         print(f"Etapa 2: {guitar_key} sobre '{guitar_input}' (tta={not no_tta and quality == 'max'}) ...")
         guitar_out = run_guitar_stage(
             bus, guitar_key, device, quality, models_dir,
             sample_rate=in_sr, no_tta=no_tta,
+            overrides=guitar_overrides, shifts=guitar_shifts,
         )
         guitar = guitar_out.get("guitar")
         residual = guitar_out.get("other")
@@ -467,13 +532,18 @@ def separate_msst(
     print(f"  etapa 2 lista en {t2 - t1:.1f}s")
 
     stems = {
-        "vocals": _fit(stage1["vocals"], out_channels, out_samples),
-        "drums": _fit(stage1["drums"], out_channels, out_samples),
-        "bass": _fit(stage1["bass"], out_channels, out_samples),
-        "other": _fit(stage1["other"], out_channels, out_samples),
         "guitar": _fit(guitar, out_channels, out_samples),
         "other_residual": _fit(residual, out_channels, out_samples),
     }
+    if stage1 is not None:
+        stems.update(
+            {
+                "vocals": _fit(stage1["vocals"], out_channels, out_samples),
+                "drums": _fit(stage1["drums"], out_channels, out_samples),
+                "bass": _fit(stage1["bass"], out_channels, out_samples),
+                "other": _fit(stage1["other"], out_channels, out_samples),
+            }
+        )
 
     no_guitar = None
     scale = 1.0
@@ -482,11 +552,21 @@ def separate_msst(
         base, _ = compose_no_guitar(
             stems, out_channels, out_samples, style=style
         )
+        base_pct = 0.85 if skip_stage1 else 0.92
+        span = 1.0 - base_pct
         for i in range(cascade):
+            _check_cancel(cancel_check)
+            progress.begin(
+                f"cascade {i + 1}/{cascade}",
+                base_pct + span * i / max(1, cascade),
+                span / max(1, cascade),
+            )
+            progress.message(f"Cascada {i + 1}/{cascade}")
             print(f"Cascada {i + 1}/{cascade} (gain {cascade_gain}) ...")
             g2 = run_guitar_stage(
                 base, guitar_key, device, "fast", models_dir,
                 sample_rate=44100, no_tta=True,
+                overrides=guitar_overrides, shifts=1,
             )
             g2 = _fit(g2["guitar"], out_channels, out_samples)
             if cascade_band:
@@ -505,6 +585,7 @@ def separate_msst(
         "guitar_input": guitar_input,
         "mode": mode_label,
         "compose_style": style,
+        "skip_stage1": skip_stage1,
         "cascade": cascade,
         "no_guitar": no_guitar,
         "scale": scale,
@@ -512,7 +593,12 @@ def separate_msst(
         "channels": out_channels,
         "samples": out_samples,
         "stems": stems,
-        "timings": {"stage1": t1 - t0, "guitar": t2 - t1, "cascade": t3 - t2},
+        "timings": {
+            "stage1": t1 - t0,
+            "guitar": t2 - t1,
+            "cascade": t3 - t2,
+            "total": t3 - t0,
+        },
     }
 
 

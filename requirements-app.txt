@@ -1,0 +1,9 @@
+# Dependencias de la app de escritorio (ademas del motor)
+fastapi
+uvicorn[standard]
+pywebview
+python-multipart
+# Solo para desarrollo / tests de API
+httpx
+# Solo para empaquetar
+pyinstaller

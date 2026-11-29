@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="stemsep-token" content="%%TOKEN%%">
+  <title>stemSEP - quitar guitarra</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">st</span>
+      <div>
+        <h1>stemSEP</h1>
+        <p>Sacá la guitarra y quedate con el backing track.</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge" id="deviceBadge">GPU</span>
+      <span class="badge ghost" id="dataBadge">datos</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <h2><span class="step">1</span> Elegí el tema</h2>
+
+      <div id="dropzone" class="dropzone" tabindex="0" role="button">
+        <input id="fileInput" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" hidden>
+        <div class="drop-icon">♪</div>
+        <p class="drop-title">Arrastrá un WAV o MP3 acá</p>
+        <p class="drop-sub">o buscá el archivo en tu PC</p>
+        <button id="browseBtn" class="btn secondary" type="button">Buscar archivo</button>
+      </div>
+
+      <div id="fileInfo" class="file-info hidden">
+        <div>
+          <strong id="fileName">—</strong>
+          <span id="fileMeta" class="muted"></span>
+        </div>
+        <button id="clearFile" class="icon-btn" title="Quitar archivo" type="button">×</button>
+      </div>
+
+      <h2 class="mt"><span class="step">2</span> Destino</h2>
+      <div class="row">
+        <input id="outDir" class="text-input" type="text" spellcheck="false" placeholder="Carpeta de salida">
+        <button id="pickDirBtn" class="btn secondary" type="button">Elegir carpeta</button>
+      </div>
+      <p class="hint">Las salidas se guardan como <code>tema_full</code>, <code>tema_guitar</code> y <code>tema_noguitar</code>.</p>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">3</span> Configurá</h2>
+
+      <div class="segmented" id="modeGroup" role="tablist">
+        <button class="seg active" data-mode="guitar" role="tab">Solo guitarra</button>
+        <button class="seg" data-mode="full" role="tab">Full separation</button>
+      </div>
+      <p class="hint" id="modeHint">Rápido: guitarra + no guitarra + full. No genera los otros stems.</p>
+
+      <div class="presets" id="presetGroup">
+        <button class="chip" data-preset="rapido">Rápido</button>
+        <button class="chip active" data-preset="calidad">Calidad</button>
+        <button class="chip" data-preset="maxima">Máxima</button>
+        <button class="chip" data-preset="ensemble">Ensemble</button>
+      </div>
+
+      <details class="advanced">
+        <summary>Parámetros avanzados</summary>
+        <div class="grid2">
+          <label>Calidad
+            <select id="quality">
+              <option value="fast">fast (1 shift)</option>
+              <option value="high" selected>high (2 shifts)</option>
+              <option value="max">max (4 shifts)</option>
+            </select>
+          </label>
+          <label>Formato WAV
+            <select id="pcm">
+              <option value="float">float32 (mejor)</option>
+              <option value="pcm24">PCM 24-bit</option>
+              <option value="pcm16">PCM 16-bit</option>
+            </select>
+          </label>
+          <label>Guitarra sobre
+            <select id="guitarInput">
+              <option value="mix">mix (rápido)</option>
+              <option value="other">other (requiere stage 1)</option>
+            </select>
+          </label>
+          <label>Reconstrucción
+            <select id="compose">
+              <option value="subtract">subtract (mix - guitar)</option>
+              <option value="sum">sum (suma de stems)</option>
+              <option value="ensemble">ensemble (other + mix)</option>
+            </select>
+          </label>
+          <label>Cascadas
+            <input id="cascade" type="number" min="0" max="4" step="1" value="1">
+          </label>
+          <label>Ganancia cascada
+            <input id="cascadeGain" type="number" min="0" max="1" step="0.05" value="0.5">
+          </label>
+          <label>Banda cascada
+            <input id="cascadeBand" type="text" placeholder="full band o 80-1500">
+          </label>
+          <label>Device
+            <select id="device">
+              <option value="cuda">cuda</option>
+              <option value="cpu">cpu</option>
+            </select>
+          </label>
+          <label class="check"><input id="noTta" type="checkbox" checked> Sin TTA</label>
+          <label>Overlap guitarra
+            <input id="guitarOverlap" type="number" min="1" max="16" step="1" placeholder="auto">
+          </label>
+          <label>Batch guitarra
+            <input id="guitarBatch" type="number" min="1" max="32" step="1" placeholder="auto">
+          </label>
+        </div>
+        <div id="fullOnly" class="grid2 hidden">
+          <label>Overlap stage 1
+            <input id="stage1Overlap" type="number" min="1" max="16" step="1" placeholder="4 (yaml)">
+          </label>
+          <label>Batch stage 1
+            <input id="stage1Batch" type="number" min="1" max="32" step="1" placeholder="4 (yaml)">
+          </label>
+          <label>Shifts stage 1
+            <input id="stage1Shifts" type="number" min="1" max="8" step="1" placeholder="auto">
+          </label>
+        </div>
+      </details>
+
+      <div class="startbar">
+        <div class="estimate">
+          <span id="estimateText">—</span>
+          <small id="estimateSub">Elegí un archivo</small>
+        </div>
+        <button id="startBtn" class="btn primary" type="button" disabled>Separar</button>
+      </div>
+      <div id="errorBox" class="error hidden"></div>
+    </section>
+  </main>
+
+  <section id="progressPanel" class="panel progress-panel hidden">
+    <div class="progress-head">
+      <div>
+        <h2 id="stageLabel">Procesando</h2>
+        <p class="muted" id="progressMsg">Preparando…</p>
+      </div>
+      <div class="progress-actions">
+        <span class="eta" id="etaText">—</span>
+        <button id="cancelBtn" class="btn danger" type="button">Cancelar</button>
+      </div>
+    </div>
+    <div class="bar"><div id="barFill" class="bar-fill"></div></div>
+    <div class="progress-foot">
+      <span id="pctText">0%</span>
+      <span id="elapsedText">0s</span>
+    </div>
+  </section>
+
+  <section id="resultsPanel" class="panel hidden">
+    <div class="results-head">
+      <h2>Listo</h2>
+      <div class="row tight">
+        <button id="openFolderBtn" class="btn secondary" type="button">Abrir carpeta</button>
+        <a id="zipLink" class="btn secondary" href="#" download>Descargar ZIP</a>
+      </div>
+    </div>
+    <div id="resultsList" class="results-list"></div>
+  </section>
+
+  <footer class="footer">
+    <span>stemSEP · SCNet + MelBand RoFormer · local y offline</span>
+    <span id="logPath" class="muted"></span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
