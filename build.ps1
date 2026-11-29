@@ -14,11 +14,11 @@ $args += "stemsep.spec"
 & python @args
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller fallo" }
 
-$dist = Join-Path $root "dist\stemSEP"
-if (-not (Test-Path $dist)) { throw "No se genero dist\stemSEP" }
+$dist = Join-Path $root "dist\3XS"
+if (-not (Test-Path $dist)) { throw "No se genero dist\3XS" }
 
 Write-Host "== ZIP ==" -ForegroundColor Cyan
-$zip = Join-Path $root "dist\stemSEP.zip"
+$zip = Join-Path $root "dist\3XS.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path (Join-Path $dist "*") -DestinationPath $zip -CompressionLevel Optimal
 

@@ -1,4 +1,4 @@
-"""Shell de escritorio stemSEP (pywebview + servidor local)."""
+﻿"""Shell de escritorio 3XS (pywebview + servidor local)."""
 
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ def _prepare_streams() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     _prepare_streams()
-    parser = argparse.ArgumentParser(description="stemSEP desktop")
+    parser = argparse.ArgumentParser(description="3XS desktop")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--headless", action="store_true", help="Solo servidor, sin ventana")
     parser.add_argument("--token", default=None)
@@ -161,7 +161,7 @@ def _run(args) -> int:
 
     api = Bridge()
     window = webview.create_window(
-        "stemSEP",
+        "3XS - Simple Stem Separator",
         url,
         js_api=api,
         width=1180,
@@ -181,3 +181,4 @@ def _run(args) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

@@ -1,4 +1,4 @@
-# -*- mode: python ; coding: utf-8 -*-
+﻿# -*- mode: python ; coding: utf-8 -*-
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
@@ -65,7 +65,8 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="stemSEP",
+    name="3XS",
+    icon="assets/3xs.ico",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -85,5 +86,6 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="stemSEP",
+    name="3XS",
 )
+

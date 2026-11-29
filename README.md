@@ -1,8 +1,8 @@
-# stemSEP
+# 3XS (Simple Stem Separator)
 
-CLI para separar stems de audio y, sobre todo, **sacar la guitarra de un tema**
-conservando las voces. Pensado para armar covers: te queda una mezcla
-`NO GUITAR` en WAV de alta calidad para tocar encima.
+CLI y app de escritorio para separar stems de audio y, sobre todo, **sacar la
+guitarra de un tema** conservando las voces. Pensado para armar covers: te queda
+una mezcla `NO GUITAR` en WAV de alta calidad para tocar encima.
 
 ## Pipeline
 
@@ -79,9 +79,10 @@ python stemsep.py cancion.wav --engine demucs --guitar
 python stemsep.py cancion.wav --device cpu
 ```
 
-## App de escritorio (pywebview)
+## App de escritorio 3XS (pywebview)
 
-La app envuelve el motor en una UI web local (FastAPI + pywebview):
+La app se llama **3XS** (*Simple Stem Separator*), con tema crema/negro y logo
+transparente. Envuelve el motor en una UI web local (FastAPI + pywebview):
 
 ```bash
 conda activate stemSEP
@@ -112,8 +113,8 @@ pip install -r requirements-app.txt
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-Genera `dist\stemSEP\stemSEP.exe` y `dist\stemSEP.zip`. Si está instalado
-**Inno Setup 6**, también `dist\installer\stemSEP-setup-0.1.0.exe`.
+Genera `dist\3XS\3XS.exe` y `dist\3XS.zip`. Si está instalado
+**Inno Setup 6**, también `dist\installer\3XS-setup-0.1.0.exe`.
 El binario pesa 4-6 GB (torch/CUDA). Si PyInstaller falla por DLLs de
 torch/numba, el fallback es `conda-pack` con la misma UI.
 

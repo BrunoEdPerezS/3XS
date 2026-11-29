@@ -1,4 +1,4 @@
-﻿"""Servidor local (FastAPI) para la app de escritorio stemSEP."""
+﻿"""Servidor local (FastAPI) para la app de escritorio 3XS."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ SESSION_TOKEN = os.environ.get("STEMSEP_TOKEN") or secrets.token_urlsafe(18)
 WEB_DIR = paths.resource_dir() / "web"
 TERMINAL = {"done", "error", "cancelled"}
 
-app = FastAPI(title="stemSEP", docs_url=None, redoc_url=None)
+app = FastAPI(title="3XS", docs_url=None, redoc_url=None)
 manager = JobManager()
 
 
@@ -223,7 +223,7 @@ def get_zip(job_id: str):
             path = Path(item["path"])
             if path.exists():
                 zf.write(path, arcname=path.name)
-    return FileResponse(zip_path, media_type="application/zip", filename=f"stemSEP_{job.id}.zip")
+    return FileResponse(zip_path, media_type="application/zip", filename=f"3XS_{job.id}.zip")
 
 
 @app.post("/api/open-folder", dependencies=[Depends(require_token)])
@@ -260,3 +260,4 @@ def run(host: str = "127.0.0.1", port: int = 8765) -> None:
     import uvicorn
 
     uvicorn.run(app, host=host, port=port, log_level="warning")
+
