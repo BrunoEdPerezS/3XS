@@ -145,31 +145,34 @@
     </section>
   </main>
 
-  <section id="progressPanel" class="panel progress-panel hidden">
+  <section id="progressPanel" class="panel progress-panel">
     <div class="progress-head">
       <div>
-        <h2 id="stageLabel">Procesando</h2>
-        <p class="muted" id="progressMsg">Preparando…</p>
+        <h2 id="stageLabel">Sin trabajo</h2>
+        <p class="muted" id="progressMsg">Elegí un tema y presioná Separar.</p>
       </div>
       <div class="progress-actions">
-        <span class="eta" id="etaText">—</span>
-        <button id="cancelBtn" class="btn danger" type="button">Cancelar</button>
+        <span class="eta" id="etaText">ETA —</span>
+        <button id="cancelBtn" class="btn danger" type="button" disabled>Cancelar</button>
       </div>
     </div>
     <div class="bar"><div id="barFill" class="bar-fill"></div></div>
     <div class="progress-foot">
       <span id="pctText">0%</span>
-      <span id="elapsedText">0s</span>
+      <span id="elapsedText">0 s</span>
     </div>
   </section>
 
-  <section id="resultsPanel" class="panel hidden">
+  <section id="resultsPanel" class="panel">
     <div class="results-head">
-      <h2>Listo</h2>
+      <h2 id="resultsTitle">Resultados</h2>
       <div class="row tight">
-        <button id="openFolderBtn" class="btn secondary" type="button">Abrir carpeta</button>
-        <a id="zipLink" class="btn secondary" href="#" download>Descargar ZIP</a>
+        <button id="openFolderBtn" class="btn secondary" type="button" disabled>Abrir carpeta</button>
+        <a id="zipLink" class="btn secondary disabled" href="#" aria-disabled="true" tabindex="-1">Descargar ZIP</a>
       </div>
+    </div>
+    <div id="resultsEmpty" class="results-empty">
+      Todavía no hay resultados. Cuando termine una separación, los archivos aparecerán acá.
     </div>
     <div id="resultsList" class="results-list"></div>
   </section>

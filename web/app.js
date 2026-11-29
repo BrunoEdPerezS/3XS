@@ -226,8 +226,25 @@ function setBusy(busy) {
   $("startBtn").textContent = busy ? "Procesando…" : "Separar";
 }
 
-function showProgress(show) {
-  $("progressPanel").classList.toggle("hidden", !show);
+function showProgress() {
+  $("progressPanel").classList.remove("hidden");
+}
+
+function setResultsEnabled(enabled) {
+  $("openFolderBtn").disabled = !enabled;
+  const zip = $("zipLink");
+  zip.classList.toggle("disabled", !enabled);
+  zip.setAttribute("aria-disabled", enabled ? "false" : "true");
+  zip.tabIndex = enabled ? 0 : -1;
+  if (!enabled) zip.href = "#";
+}
+
+function resetResults() {
+  state.jobId = null;
+  $("resultsList").innerHTML = "";
+  $("resultsEmpty").classList.remove("hidden");
+  $("resultsTitle").textContent = "Resultados";
+  setResultsEnabled(false);
 }
 
 function renderJob(job) {
@@ -243,6 +260,7 @@ function renderJob(job) {
   $("pctText").textContent = `${pct.toFixed(0)}%`;
   $("elapsedText").textContent = `${Math.round(p.elapsed_s || 0)} s`;
   $("etaText").textContent = p.eta_s != null ? `ETA ${fmtEta(p.eta_s)}` : "ETA —";
+  $("cancelBtn").disabled = !["queued", "running"].includes(job.status);
 }
 
 function closeEvents() {
@@ -264,6 +282,8 @@ function startPolling(jobId) {
       closeEvents();
       showError(err.message);
       setBusy(false);
+      $("cancelBtn").disabled = true;
+      setResultsEnabled(false);
     }
   }, 1200);
 }
@@ -325,22 +345,29 @@ function renderResults(result) {
     row.appendChild(actions);
     list.appendChild(row);
   }
-  $("resultsPanel").classList.remove("hidden");
+  $("resultsEmpty").classList.add("hidden");
+  $("resultsTitle").textContent = "Listo";
+  setResultsEnabled(true);
 }
 
 function finalize(job) {
   setBusy(false);
+  $("cancelBtn").disabled = true;
   if (job.status === "done") {
     renderResults(job.result);
     $("zipLink").href = apiUrl(`/api/jobs/${job.id}/zip`);
+    $("stageLabel").textContent = "Completado";
     $("progressMsg").textContent = "Completado";
     $("barFill").style.width = "100%";
     $("pctText").textContent = "100%";
     $("etaText").textContent = "ETA —";
   } else if (job.status === "cancelled") {
-    $("progressMsg").textContent = "Cancelado";
+    setResultsEnabled(false);
     $("stageLabel").textContent = "Cancelado";
+    $("progressMsg").textContent = "Cancelado";
   } else {
+    setResultsEnabled(false);
+    $("stageLabel").textContent = "Error";
     $("progressMsg").textContent = "Error";
     showError(job.error || "El job falló");
   }
@@ -354,13 +381,15 @@ async function startJob() {
     return;
   }
   clearError();
-  $("resultsPanel").classList.add("hidden");
-  showProgress(true);
+  resetResults();
+  showProgress();
   setBusy(true);
+  $("cancelBtn").disabled = false;
   $("stageLabel").textContent = "En cola";
   $("progressMsg").textContent = "Enviando job…";
   $("barFill").style.width = "0%";
   $("pctText").textContent = "0%";
+  $("elapsedText").textContent = "0 s";
   $("etaText").textContent = "ETA —";
   try {
     const data = await postJSON("/api/jobs", {
@@ -374,6 +403,7 @@ async function startJob() {
     openEvents(state.jobId);
   } catch (err) {
     setBusy(false);
+    $("cancelBtn").disabled = true;
     showError(err.message);
   }
 }
@@ -440,6 +470,8 @@ function bind() {
 
 async function main() {
   bind();
+  resetResults();
+  $("cancelBtn").disabled = true;
   try {
     state.config = await getJSON("/api/config");
     $("outDir").value = state.config.last_output_dir || state.config.default_output_dir;
