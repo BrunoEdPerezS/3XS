@@ -5,8 +5,15 @@
   },
   "defaults": {
     "output_dir": "./outputs",
-    "model": "htdemucs",
-    "device": "cpu",
+    "models_dir": "./models",
+    "engine": "msst",
+    "stage1": "scnet_xl_ihf",
+    "guitar_model": "melband_guitar",
+    "guitar_input": "other",
+    "quality": "high",
+    "pcm": "float",
+    "stems": "all",
+    "device": "cuda",
     "segment": null
   }
 }

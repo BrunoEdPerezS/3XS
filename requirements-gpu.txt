@@ -1,0 +1,7 @@
+# PyTorch con CUDA 12.8 para NVIDIA (RTX 4060 verificada).
+# Instalar ANTES de requirements.txt:
+#   pip install -r requirements-gpu.txt
+#   pip install -r requirements.txt
+--index-url https://download.pytorch.org/whl/cu128
+torch==2.10.0+cu128
+torchaudio==2.10.0+cu128

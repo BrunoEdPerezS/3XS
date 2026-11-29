@@ -17,9 +17,10 @@ el bus seleccionado (`other` por defecto, `mix` con `--guitar-input mix`).
 
 ### Requirement: Reconstrucción de la mezcla sin guitarra
 
-El sistema MUST generar `NO GUITAR` como la suma en punto flotante de `vocals`,
-`drums`, `bass` y el residual de `other` sin guitarra, conservando las voces y con
-exactamente el mismo largo y cantidad de canales que la entrada.
+El sistema MUST generar `NO GUITAR` conservando las voces y con exactamente el
+mismo largo y cantidad de canales que la entrada. Con `--guitar-input other`
+MUST sumar `vocals+drums+bass+other_residual`; con `--guitar-input mix` MUST usar
+la salida `other` del modelo de guitarra, que ya contiene todo lo no-guitarra.
 
 #### Scenario: Largo y canales preservados
 - **WHEN** la entrada es estéreo de 44.1 kHz con N muestras
