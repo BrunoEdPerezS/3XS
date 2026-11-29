@@ -11,8 +11,9 @@ guitarra conservando voces, con la mejor calidad posible y reproducible en local
   motor `demucs` existente, con `--engine {demucs,msst}`.
 - Pipeline de guitarra en dos etapas: 4 stems con **SCNet XL IHF** y luego modelo
   dedicado de guitarra **MelBand RoFormer** sobre el bus `other` (o `mix`).
-- Reconstrucción `NO GUITAR = vocals + drums + bass + other_residual` con largo
-  exacto y control de picos.
+- Reconstrucción configurable (`sum`, `subtract`, `ensemble`) con default
+  `mix - guitar`, largo exacto, control de picos y una cascada opcional para
+  bajar el bleed residual.
 - Catálogo de modelos con descarga automática, verificación SHA256 y cache local en
   `models/`.
 - Salida WAV en **float32** por defecto (`--pcm float|pcm24|pcm16`), sin MP3 en el

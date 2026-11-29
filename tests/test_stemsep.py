@@ -210,6 +210,37 @@ class TestCli(unittest.TestCase):
         with self.assertRaises(StemsepError):
             quality_params("ultra")
 
+    def test_parser_bleed_flags(self):
+        parser = build_parser({})
+        args = parser.parse_args(
+            [
+                "tema.wav",
+                "--compose",
+                "ensemble",
+                "--no-tta",
+                "--cascade",
+                "2",
+                "--cascade-gain",
+                "0.7",
+                "--cascade-band",
+                "80-1500",
+            ]
+        )
+        self.assertEqual(args.compose, "ensemble")
+        self.assertTrue(args.no_tta)
+        self.assertEqual(args.cascade, 2)
+        self.assertAlmostEqual(args.cascade_gain, 0.7)
+        self.assertEqual(args.cascade_band, "80-1500")
+
+    def test_cascade_band_parsing(self):
+        from stemsep import _bandpass
+
+        signal = np.zeros((2, 1000), dtype=np.float32)
+        signal[0, 100] = 1.0
+        filtered = _bandpass(signal, 1000.0, 4000.0, 44100)
+        self.assertEqual(filtered.shape, signal.shape)
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,21 @@ inferencia concretos.
 - **WHEN** el usuario pasa `--engine demucs`
 - **THEN** el sistema usa el camino Demucs existente sin cargar `msst`
 
+### Requirement: Opciones de reconstrucción y cascada
+
+El CLI MUST aceptar `--compose {sum,subtract,ensemble}`, `--guitar-input
+{other,mix}`, `--no-tta`, `--tta`, `--cascade N`, `--cascade-gain G` y
+`--cascade-band LO-HI`, con defaults tomados de `config.json`.
+
+#### Scenario: Defaults del config
+- **WHEN** el usuario no pasa ninguna de estas opciones
+- **THEN** el sistema usa `compose=subtract`, `guitar-input=mix`, `no-tta`,
+  `cascade=1` y `cascade-gain=0.5`
+
+#### Scenario: Banda inválida
+- **WHEN** el usuario pasa `--cascade-band` sin formato `LO-HI`
+- **THEN** el sistema imprime un error y sale con código distinto de cero
+
 ### Requirement: Formato de salida WAV
 
 El CLI MUST aceptar `--pcm {float,pcm24,pcm16}` con default `float` y MUST escribir

@@ -46,7 +46,9 @@ estéreo, 16-bit PCM (el techo de calidad lo fija la fuente).
 | Etapa 1 (4 stems) | SCNet XL IHF | BS-RoFormer 4-stem, `htdemucs_ft` | Mejor `other` público y 204 MB (cabe holgado en 8 GB); BS-RoFormer pesa 503 MB y es más lento |
 | Etapa 2 (guitarra) | MelBand RoFormer `becruily` | `htdemucs_6s` guitar; ensemble | Único modelo público dedicado; `htdemucs_6s` es justamente el problema |
 | Bus de entrada a etapa 2 | `other` por defecto, `mix` opcional | Solo `other` | Reduce bleed de voces/batería; el benchmark decide si `mix` rinde mejor |
-| Reconstrucción | Suma float32 de `vocals+drums+bass+other_residual` | Mascareo espectral | Es exacta, determinista y conserva voces sin procesarlas |
+| Reconstrucción | `mix - guitar` (`subtract`) por defecto | Suma de stems, mascareo espectral | Medido: la suma quita más medios/agudos y deja más bleed; la resta preserva transitorios |
+| TTA en guitarra | Apagado por defecto | TTA siempre en `max` | El TTA suaviza ataques y empeora el bleed en metal (-34 dB vs -47 dB en el tramo difícil) |
+| Cascada de residuo | 1 pasada, gain 0.5 | 0, 2+ pasadas, band-limited | Baja 5-6 dB el residuo sin cambiar las bandas; la agresiva band-limited empeora |
 | Seguridad de picos | Escalar solo si peak > −0.1 dBFS | Limiter/clip | Evita clipping sin alterar la mezcla cuando no hace falta |
 | Formato de salida | WAV `FLOAT` (32-bit) por defecto | PCM_24, MP3 | Máxima calidad; PCM_24 disponible por compatibilidad; MP3 fuera del camino de calidad |
 | Perfiles | `fast`=1 shift, `high`=2, `max`=4 + TTA en guitarra | Un solo preset | Balance tiempo/calidad explícito |
@@ -81,5 +83,21 @@ estéreo, 16-bit PCM (el techo de calidad lo fija la fuente).
 
 ## Open Questions
 
-- ¿`guitar-input=other` o `mix` como default? Lo responde el benchmark de este
-  cambio; se deja el flag para poder cambiarlo sin tocar código.
+- Resuelto: `guitar-input=mix`, `compose=subtract`, `no_tta=true` y `cascade=1`
+  (gain 0.5) son el default, elegidos por escucha y respaldados por el
+  diagnóstico de bleed descrito en `docs/bench-sybreed.md`.
+
+## Hallazgo post-escucha (corrección de bleed)
+
+El primer default (suma de stems con guitarra sobre `other`) tenía bleed
+localizado audible en picos. Diagnóstico sobre WAVs existentes:
+
+- No había artefactos periódicos de chunk (ratio 0.98-1.02 en los límites).
+- El pumping global era bajo (1-3 dB); el problema era la máscara en ataques y
+  el daño colateral de sumar stems.
+- Con 11 variantes en 3 tramos de 20 s, `mix - guitar` sin TTA + una cascada
+  suave bajó el residuo full-track de -41.3 dB (suma) a -58.0 dB, y en el peor
+  tramo de -34.4 dB a -51.5 dB.
+- La cascada agresiva band-limited (80-1500 Hz, gain 0.8) empeoró el residuo;
+  se descartó.
+

@@ -62,3 +62,42 @@ python stemsep.py "resources/Sybreed - Bioactive.wav" --quality high
 
 `--quality max` queda para la version final. La diferencia entre B y C se puede
 escuchar en `outputs/_bench_sybreed_bioactive/`.
+
+## Correccion de bleed (post-escucha)
+
+Al escuchar B aparecieron picos de bleed con efecto tipo ADSR. Diagnostico:
+
+- No eran costuras de chunk: el cambio de energia en los limites (2.75 s SCNet,
+  5.5 s guitarra) era 0.98-1.02x el promedio.
+- El pumping global era bajo (1-3 dB); el problema era bleed localizado.
+- La suma de stems quitaba mas medios/agudos que `mix - guitar` (-5.6/-6.7 dB
+  vs -3.3/-4.6 dB) y dejaba mas residuo.
+
+Se probaron 11 variantes en 3 tramos de 20 s (55-75, 165-185, 335-355),
+niveladas al RMS del mix. Finalistas y residuo de guitarra en el tramo dificil:
+
+| Variante | 55-75 | 165-185 | 335-355 |
+|---|---|---|---|
+| B suma de stems | -64.6 | -60.4 | -34.4 |
+| C `mix - guitar` | -61.1 | -69.4 | -44.3 |
+| noTTA (shifts=2) | -61.1 | -65.7 | -47.2 |
+| noTTA + cascada 0.5 | -67.1 | -71.4 | **-52.8** |
+| s4 noTTA + cascada | -66.8 | -71.9 | -54.3 |
+| ensemble + cascada | -73.0 | -77.3 | -49.7 |
+
+La cascada agresiva band-limited (80-1500 Hz, gain 0.8) empeoro el residuo:
+descartada.
+
+**Elegido por oido: `noTTA_casc`** = guitarra sobre `mix`, shifts=2 sin TTA, una
+cascada de ganancia 0.5, `compose=subtract`.
+
+Resultado en el tema completo (float32, 6:27, 411 s en RTX 4060):
+
+| Version | Residuo full | 55-75 | 165-185 | 335-355 |
+|---|---|---|---|---|
+| Demucs `htdemucs_6s` | -37.9 dB | -37.5 | -54.4 | -36.1 |
+| Suma de stems | -41.3 dB | -64.6 | -60.4 | -34.4 |
+| **Default actual** | **-58.0 dB** | -63.5 | -72.5 | -51.5 |
+
+Archivos del diagnostico: `outputs/_fix_bleed/` (ignorado por git).
+

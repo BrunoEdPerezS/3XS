@@ -34,7 +34,7 @@
 - [x] 5.1 Implementar `--benchmark` con variantes A (`htdemucs_6s`), B (SCNet + guitarra en `other`), C (SCNet + guitarra en `mix`), D (`htdemucs_ft` + guitarra en `other`)
 - [x] 5.2 Calcular métricas: consistencia `mix − Σstems`, picos/RMS, energía residual 100–2k Hz, tiempo y VRAM
 - [x] 5.3 Escribir variantes en `outputs/_bench_sybreed_bioactive/` y `report.md`
-- [x] 5.4 Correr el benchmark sobre `resources/Sybreed - Bioactive.wav` y elegir el default de `--guitar-input` (A/B/C completas en `max`; D interrumpida por tiempo. Ganó B: residuo -79 dB vs -38.6 dB de A)
+- [x] 5.4 Correr el benchmark sobre `resources/Sybreed - Bioactive.wav` y elegir el default de `--guitar-input` (A/B/C completas en `max`; D interrumpida por tiempo. Ganó B: residuo -79 dB vs -38.6 dB de A. Luego la sección 8 corrigió el bleed y reemplazó ese default)
 
 ## 6. Tests
 
@@ -50,3 +50,12 @@
 - [x] 7.2 Agregar `.gitignore` para `models/`, `outputs/`, `__pycache__/`, `.venv/`
 - [x] 7.3 Inicializar git, commitear spec + implementación y verificar el árbol limpio
 - [x] 7.4 Ejecutar `openspec validate guitar-removal-pipeline --strict` y archivar/actualizar el estado de tasks
+
+## 8. Correccion de bleed (post-escucha)
+
+- [x] 8.1 Diagnosticar: descartar costuras de chunk y pumping global; identificar suma de stems y mascara en ataques como causas
+- [x] 8.2 Generar pack A/B de 11 variantes en 3 tramos (55-75, 165-185, 335-355) niveladas al RMS del mix
+- [x] 8.3 Implementar `--compose {sum,subtract,ensemble}`, `--no-tta`/`--tta`, `--cascade`, `--cascade-gain`, `--cascade-band`
+- [x] 8.4 Elegir por oido `noTTA_casc`: guitarra sobre mix, shifts=2 sin TTA, 1 cascada gain 0.5
+- [x] 8.5 Correr el tema completo y regenerar `outputs/Sybreed - Bioactive/` (residuo full -58.0 dB)
+- [x] 8.6 Actualizar `config.json`, `README.md` y `docs/bench-sybreed.md` con el default elegido

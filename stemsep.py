@@ -351,6 +351,7 @@ def run_guitar_stage(
     quality: str,
     models_dir: Path,
     sample_rate: int = 44100,
+    no_tta: bool = False,
 ) -> dict[str, np.ndarray]:
     q = quality_params(quality)
     out = _run_msst(
@@ -359,7 +360,7 @@ def run_guitar_stage(
         device,
         quality,
         models_dir,
-        use_tta=q["tta"],
+        use_tta=q["tta"] and not no_tta,
         sample_rate=sample_rate,
     )
     guitar = out.get("guitar")
@@ -377,6 +378,13 @@ def run_guitar_stage(
     return out
 
 
+def _bandpass(audio: np.ndarray, lo: float, hi: float, sr: int) -> np.ndarray:
+    from scipy.signal import butter, sosfilt
+
+    sos = butter(4, [lo, hi], btype="band", fs=sr, output="sos")
+    return sosfilt(sos, audio, axis=-1).astype(np.float32)
+
+
 def separate_msst(
     input_path: Path,
     stage1_key: str,
@@ -385,14 +393,23 @@ def separate_msst(
     device: str,
     quality: str,
     models_dir: Path,
+    compose: str = "sum",
+    cascade: int = 0,
+    cascade_gain: float = 0.5,
+    cascade_band: tuple[float, float] | None = None,
+    no_tta: bool = False,
+    ensemble: bool = False,
 ) -> dict:
     if guitar_input not in ("other", "mix"):
         raise StemsepError("--guitar-input debe ser 'other' o 'mix'")
+    if compose not in ("sum", "subtract", "ensemble"):
+        raise StemsepError("--compose debe ser sum, subtract o ensemble")
+    if ensemble:
+        compose = "ensemble"
 
     audio, sr = load_audio(input_path)
     if sr != 44100:
         print(f"Aviso: entrada a {sr} Hz, se procesa y exporta a 44100 Hz")
-    channels, samples = audio.shape
     in_sr = sr
 
     print(f"Etapa 1: {stage1_key} en {'cuda' if use_cuda(device) else 'cpu'} ...")
@@ -401,25 +418,53 @@ def separate_msst(
     t1 = time.time()
     print(f"  etapa 1 lista en {t1 - t0:.1f}s: {', '.join(sorted(stage1))}")
 
-    bus = audio if guitar_input == "mix" else stage1["other"]
-    print(f"Etapa 2: {guitar_key} sobre '{guitar_input}' ...")
-    guitar_out = run_guitar_stage(
-        bus, guitar_key, device, quality, models_dir, sample_rate=in_sr
-    )
-    t2 = time.time()
-    print(f"  etapa 2 lista en {t2 - t1:.1f}s: {', '.join(sorted(guitar_out))}")
-
-    guitar = guitar_out.get("guitar")
-    residual = guitar_out.get("other")
-    if guitar is None or residual is None:
-        raise StemsepError(
-            f"El modelo de guitarra devolvio {sorted(guitar_out)}; se esperaba guitar/other"
-        )
-
     out = np.asarray(stage1["vocals"])
     if out.ndim == 1:
         out = out[None, :]
     out_channels, out_samples = out.shape[0], out.shape[1]
+
+    if compose == "ensemble":
+        print("Etapa 2a: guitarra sobre 'other' ...")
+        out_other = run_guitar_stage(
+            stage1["other"], guitar_key, device, quality, models_dir,
+            sample_rate=in_sr, no_tta=no_tta,
+        )
+        print("Etapa 2b: guitarra sobre 'mix' ...")
+        out_mix = run_guitar_stage(
+            audio, guitar_key, device, quality, models_dir,
+            sample_rate=in_sr, no_tta=no_tta,
+        )
+        guitar = 0.5 * (
+            _fit(out_other["guitar"], out_channels, out_samples)
+            + _fit(out_mix["guitar"], out_channels, out_samples)
+        )
+        residual = audio - guitar
+        style = "mix"
+        mode_label = "ensemble"
+    else:
+        bus = audio if guitar_input == "mix" else stage1["other"]
+        print(f"Etapa 2: {guitar_key} sobre '{guitar_input}' (tta={not no_tta and quality == 'max'}) ...")
+        guitar_out = run_guitar_stage(
+            bus, guitar_key, device, quality, models_dir,
+            sample_rate=in_sr, no_tta=no_tta,
+        )
+        guitar = guitar_out.get("guitar")
+        residual = guitar_out.get("other")
+        if guitar is None or residual is None:
+            raise StemsepError(
+                f"El modelo de guitarra devolvio {sorted(guitar_out)}; "
+                "se esperaba guitar/other"
+            )
+        if compose == "subtract":
+            residual = audio - _fit(guitar, out_channels, out_samples)
+            style = "mix"
+        elif compose == "sum" and guitar_input == "other":
+            style = "bus"
+        else:
+            style = "mix"
+        mode_label = guitar_input
+    t2 = time.time()
+    print(f"  etapa 2 lista en {t2 - t1:.1f}s")
 
     stems = {
         "vocals": _fit(stage1["vocals"], out_channels, out_samples),
@@ -429,15 +474,45 @@ def separate_msst(
         "guitar": _fit(guitar, out_channels, out_samples),
         "other_residual": _fit(residual, out_channels, out_samples),
     }
+
+    no_guitar = None
+    scale = 1.0
+    t3 = t2
+    if cascade > 0:
+        base, _ = compose_no_guitar(
+            stems, out_channels, out_samples, style=style
+        )
+        for i in range(cascade):
+            print(f"Cascada {i + 1}/{cascade} (gain {cascade_gain}) ...")
+            g2 = run_guitar_stage(
+                base, guitar_key, device, "fast", models_dir,
+                sample_rate=44100, no_tta=True,
+            )
+            g2 = _fit(g2["guitar"], out_channels, out_samples)
+            if cascade_band:
+                lo, hi = cascade_band
+                g2 = _bandpass(g2, lo, hi, 44100)
+            base = base - cascade_gain * g2
+        no_guitar, scale = _apply_peak_safety(base)
+        t3 = time.time()
+        stems["guitar"] = _fit(
+            audio - no_guitar, out_channels, out_samples
+        )
+
     return {
         "engine": "msst",
         "models": {"stage1": stage1_key, "guitar": guitar_key},
         "guitar_input": guitar_input,
+        "mode": mode_label,
+        "compose_style": style,
+        "cascade": cascade,
+        "no_guitar": no_guitar,
+        "scale": scale,
         "sr": 44100,
         "channels": out_channels,
         "samples": out_samples,
         "stems": stems,
-        "timings": {"stage1": t1 - t0, "guitar": t2 - t1},
+        "timings": {"stage1": t1 - t0, "guitar": t2 - t1, "cascade": t3 - t2},
     }
 
 
@@ -456,10 +531,16 @@ def save_result(result: dict, input_path: Path, output_root: Path, pcm: str, ste
 
     no_guitar: np.ndarray | None = None
     if result["engine"] == "msst":
-        style = "mix" if result.get("guitar_input") == "mix" else "bus"
-        no_guitar, scale = compose_no_guitar(
-            stems, result["channels"], result["samples"], style=style
-        )
+        if result.get("no_guitar") is not None:
+            no_guitar = result["no_guitar"]
+            scale = result.get("scale", 1.0)
+        else:
+            style = result.get("compose_style") or (
+                "mix" if result.get("guitar_input") == "mix" else "bus"
+            )
+            no_guitar, scale = compose_no_guitar(
+                stems, result["channels"], result["samples"], style=style
+            )
     elif "guitar" in stems:
         no_guitar, scale = compose_demucs_no_guitar(stems)
     else:
@@ -475,7 +556,7 @@ def save_result(result: dict, input_path: Path, output_root: Path, pcm: str, ste
     if stems_mode == "all":
         for name, audio in stems.items():
             if name == "other_residual":
-                if result.get("guitar_input") != "mix":
+                if result.get("compose_style") == "bus":
                     write("other_no_guitar", audio)
             elif name != "guitar":
                 write(name, audio)
@@ -548,6 +629,41 @@ def build_parser(defaults: dict) -> argparse.ArgumentParser:
         "--guitar-input",
         choices=["other", "mix"],
         default=defaults.get("guitar_input", "other"),
+        help="Bus donde buscar la guitarra (no aplica a --compose ensemble)",
+    )
+    parser.add_argument(
+        "--compose",
+        choices=["sum", "subtract", "ensemble"],
+        default=defaults.get("compose", "sum"),
+        help="sum: suma de stems; subtract: mix - guitarra; ensemble: promedio B/C",
+    )
+    parser.add_argument(
+        "--no-tta",
+        action="store_true",
+        default=bool(defaults.get("no_tta", False)),
+        help="Desactiva TTA en la etapa de guitarra (mejor en ataques)",
+    )
+    parser.add_argument(
+        "--tta",
+        action="store_true",
+        help="Fuerza TTA aunque config.json lo desactive",
+    )
+    parser.add_argument(
+        "--cascade",
+        type=int,
+        default=int(defaults.get("cascade", 0)),
+        help="Pasadas extra de guitarra sobre el NO GUITAR",
+    )
+    parser.add_argument(
+        "--cascade-gain",
+        type=float,
+        default=float(defaults.get("cascade_gain", 0.5)),
+        help="Ganancia de cada cascada (0-1)",
+    )
+    parser.add_argument(
+        "--cascade-band",
+        default=defaults.get("cascade_band"),
+        help="Banda para la cascada, ej: 80-1500 (default: full band)",
     )
     parser.add_argument(
         "--stage1", default=defaults.get("stage1", "scnet_xl_ihf")
@@ -624,6 +740,14 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     if args.engine == "msst":
+        cascade_band = None
+        if args.cascade_band:
+            try:
+                lo, hi = str(args.cascade_band).split("-", 1)
+                cascade_band = (float(lo), float(hi))
+            except ValueError:
+                print("Error: --cascade-band debe tener formato LO-HI, ej: 80-1500")
+                return 2
         try:
             result = separate_msst(
                 input_path=input_path,
@@ -633,6 +757,11 @@ def main(argv: list[str] | None = None) -> int:
                 device=args.device,
                 quality=args.quality,
                 models_dir=models_dir,
+                compose=args.compose,
+                cascade=args.cascade,
+                cascade_gain=args.cascade_gain,
+                cascade_band=cascade_band,
+                no_tta=args.no_tta and not args.tta,
             )
         except models.ModelError as exc:
             print(f"Error de modelos: {exc}")
