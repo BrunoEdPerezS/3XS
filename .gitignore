@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Modelos descargados (cache local, no versionar pesos)
+models/
+
+# Salidas de audio
+outputs/
+
+# Audio de trabajo / assets personales
+resources/*.wav
+resources/*.asd
+
+# opencode deps
+.opencode/node_modules/
+
+# OS
+.DS_Store
+Thumbs.db

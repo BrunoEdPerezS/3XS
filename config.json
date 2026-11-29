@@ -1,0 +1,12 @@
+{
+  "project": {
+    "name": "stemSEP",
+    "createdAt": "2026-07-03"
+  },
+  "defaults": {
+    "output_dir": "./outputs",
+    "model": "htdemucs",
+    "device": "cpu",
+    "segment": null
+  }
+}
