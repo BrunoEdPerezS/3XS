@@ -34,6 +34,7 @@ Incluye dos formas de uso:
 14. [Limitaciones y avisos](#14-limitaciones-y-avisos)
 15. [Problemas comunes](#15-problemas-comunes)
 16. [Créditos](#16-créditos)
+17. [Licencia](#17-licencia)
 
 ---
 
@@ -188,6 +189,16 @@ pip install -r requirements-app.txt
 ```
 
 Incluye FastAPI, Uvicorn, pywebview, python-multipart, httpx y PyInstaller.
+
+Para reproducir exactamente el entorno que produjo el build probado, agregar
+`-c requirements.lock` a las instalaciones del motor y la app:
+
+```bash
+pip install -r requirements.txt -c requirements.lock
+pip install -r requirements-app.txt -c requirements.lock
+```
+
+`build.py` ya aplica ese lock por defecto.
 
 ### 5.4 Modelos
 
@@ -466,9 +477,11 @@ tests/            Pruebas unitarias y de API
 config.json       Defaults de la CLI
 requirements*.txt Dependencias
 stemsep.spec      Configuración de PyInstaller
-build.ps1         Script de build
+build.py          Script de build multiplataforma (entorno + deps + PyInstaller + ZIP + instalador)
+requirements.lock Versiones fijas para builds reproducibles
 installer.iss     Script de Inno Setup
 openspec/         Especificaciones y cambios del proyecto
+LICENSE           Licencia MIT
 ```
 
 ## 11. API local
@@ -507,34 +520,122 @@ la API.
 
 ## 13. Build y distribución
 
-El build usa PyInstaller en modo `onedir`.
+> **Recomendado:** usá el script `build.py`. No hace falta activar Conda,
+> instalar dependencias a mano ni ejecutar PyInstaller directamente.
 
-```powershell
-conda activate stemSEP
-powershell -ExecutionPolicy Bypass -File build.ps1
+El build usa PyInstaller en modo `onedir`. Un solo comando prepara el entorno,
+instala las dependencias fijas y deja el programa listo:
+
+```bash
+python build.py
 ```
 
-Resultados:
+### 13.1 Paso a paso
+
+1. **Requisitos previos**
+   - Windows 10/11 (recomendado; la interfaz usa Microsoft Edge WebView2).
+   - Python 3.10-3.13 disponible en el `PATH` (`python --version`).
+   - Opcional: **Inno Setup 6** para generar el instalador.
+   - Si tenés GPU NVIDIA: driver actualizado. El script instala PyTorch CUDA
+     automáticamente si detecta `nvidia-smi`.
+2. **Clonar el repositorio e ingresar a la carpeta**
+
+   ```bash
+   git clone https://github.com/BrunoEdPerezS/3XS.git
+   cd 3XS
+   ```
+
+3. **Pausar OneDrive** si el repo está dentro de una carpeta sincronizada.
+   OneDrive puede bloquear archivos de `dist/` y hacer fallar PyInstaller.
+4. **Ejecutar el build**
+
+   ```bash
+   python build.py
+   ```
+
+5. **Verificar los artefactos** generados en `dist/`:
+
+   ```text
+   dist/3XS/3XS.exe
+   dist/3XS.zip
+   dist/installer/3XS-setup-0.1.0.exe   (si Inno Setup está instalado)
+   ```
+
+6. **Probar el ejecutable** desde `dist/3XS/3XS.exe`. Mantené la carpeta
+   `_internal` junto al ejecutable; el modo `onedir` la necesita.
+
+Si querés un build sin GPU o sin instalador:
+
+```bash
+python build.py --cpu --skip-installer
+```
+
+`build.py` funciona en Windows, Linux y macOS. Por defecto crea o reutiliza un
+entorno virtual en `.venv-build` usando el Python con el que se ejecuta el
+script (debe ser 3.10-3.13).
+
+Qué hace `build.py`:
+
+1. Verifica la versión de Python (3.10-3.13).
+2. Crea o reutiliza `.venv-build`; con `--use-current-python` usa el Python
+   actual sin crear entorno.
+3. Instala `requirements-gpu.txt` si hay GPU NVIDIA (`--cpu` o macos lo omiten),
+   y luego `requirements.txt` y `requirements-app.txt` con las versiones fijas
+   de `requirements.lock`.
+4. Ejecuta PyInstaller.
+5. Genera `dist/3XS.zip`.
+6. En Windows, si encuentra **Inno Setup 6**, genera el instalador.
+
+No hace falta activar ningún entorno a mano.
+
+> 3XS está pensado para Windows (WebView2). En Linux o macOS el build puede
+> completar, pero el binario resultante no tendrá la misma interfaz ni el
+> instalador.
+
+### 13.2 Opciones
+
+| Flag | Efecto |
+|---|---|
+| `--skip-installer` | No genera el instalador |
+| `--skip-deps` | No reinstala dependencias (entorno ya listo) |
+| `--skip-zip` | No genera `dist/3XS.zip` |
+| `--cpu` | Instala PyTorch de CPU en vez de CUDA |
+| `--gpu` | Fuerza la instalación de PyTorch CUDA |
+| `--use-current-python` | Usa el Python actual en vez de `.venv-build` |
+| `--venv PATH` | Ruta del entorno virtual |
+| `--recreate-venv` | Borra y recrea el entorno virtual |
+| `--ignore-lock` | Ignora `requirements.lock` |
+| `--no-clean` | No limpia el cache de PyInstaller |
+| `--dry-run` | Muestra los comandos sin ejecutarlos |
+
+Ejemplos:
+
+```bash
+python build.py --skip-installer         # solo exe + ZIP
+python build.py --cpu --skip-installer   # build sin GPU
+python build.py --skip-deps --use-current-python
+```
+
+### 13.3 Resultados
 
 ```text
-dist\3XS\3XS.exe
-dist\3XS.zip
+dist/3XS/3XS.exe                      (Windows)
+dist/3XS/3XS                          (Linux/macOS)
+dist/3XS.zip
+dist/installer/3XS-setup-0.1.0.exe    (Windows + Inno Setup)
 ```
-
-Para generar el instalador se necesita **Inno Setup 6**:
-
-```powershell
-iscc installer.iss
-```
-
-El instalador se genera en `dist\installer\3XS-setup-0.1.0.exe`.
 
 Notas:
 
 - El ejecutable no está firmado. Windows puede mostrar SmartScreen.
+- Si el repo está dentro de OneDrive, pausá la sincronización antes de buildear:
+  OneDrive puede bloquear archivos de `dist/` y hacer fallar PyInstaller.
 - El modo `onedir` necesita la carpeta `_internal` junto al ejecutable.
 - Los modelos y los datos del usuario quedan fuera del binario, en
   `%LOCALAPPDATA%\stemSEP`.
+- `requirements.lock` fija las versiones que produjeron el build probado. Si
+  actualizás dependencias, regeneralo con
+  `pip freeze > requirements.lock` (quitando `torch` y `torchaudio`).
 - Si PyInstaller falla por dependencias de torch o numba, la alternativa es
   empaquetar el entorno con `conda-pack` y usar la misma interfaz.
 - La descarga de modelos requiere internet solo la primera vez.
@@ -580,5 +681,11 @@ Este proyecto utiliza y orquesta modelos y librerías de terceros:
 - **Ultimate Vocal Remover (UVR)** y su comunidad por los modelos y utilidades.
 - **FastAPI**, **Uvicorn**, **pywebview** y **PyInstaller** para la aplicación.
 - **libsndfile** y **soundfile** para lectura y escritura de audio.
+
+## 17. Licencia
+
+Distribuido bajo la licencia **MIT**. Ver [LICENSE](LICENSE).
+
+Copyright (c) 2026 GOROTH.
 
 Cada modelo y librería conserva su licencia original.
