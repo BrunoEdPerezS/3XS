@@ -2,7 +2,8 @@
 """Build end-to-end de 3XS.
 
 Un solo comando prepara el entorno, instala las dependencias fijas, ejecuta
-PyInstaller y (opcionalmente) genera el ZIP y el instalador de Inno Setup.
+PyInstaller y deja unicamente el ejecutable en dist/3XS. Al terminar limpia el
+entorno virtual y los archivos intermedios.
 
     python build.py
 
@@ -92,17 +93,17 @@ def venv_python(venv: Path) -> Path:
     return venv / "bin" / "python"
 
 
-def resolve_python(args: argparse.Namespace) -> Path:
+def resolve_python(args: argparse.Namespace) -> tuple[Path, Path | None]:
     if args.use_current_python:
         log(f"Usando Python actual: {sys.executable}")
-        return Path(sys.executable)
+        return Path(sys.executable), None
 
     venv = resolve_venv(args.venv)
     python = venv_python(venv)
 
     if args.dry_run:
         log(f"[dry-run] entorno virtual: {venv}")
-        return python
+        return python, venv
 
     if args.recreate_venv and venv.exists():
         log(f"Recreando entorno virtual: {venv}")
@@ -118,7 +119,7 @@ def resolve_python(args: argparse.Namespace) -> Path:
         log(str(venv))
         subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
 
-    return python
+    return python, venv
 
 
 def wants_gpu(args: argparse.Namespace) -> bool:
@@ -179,67 +180,64 @@ def build_binary(python: Path, args: argparse.Namespace) -> Path:
     return exe
 
 
-def make_zip(args: argparse.Namespace) -> Path | None:
-    if args.skip_zip:
-        step("ZIP portable (omitido con --skip-zip)")
-        return None
-
-    step("ZIP portable")
-    dist = ROOT / "dist" / "3XS"
-    zip_path = ROOT / "dist" / "3XS.zip"
-    if args.dry_run:
-        log(f"[dry-run] comprimir {dist} -> {zip_path}")
-        return zip_path
-
-    if zip_path.exists():
-        zip_path.unlink()
-    shutil.make_archive(str(zip_path.with_suffix("")), "zip", root_dir=str(dist))
-    log(f"Creado: {zip_path}")
-    return zip_path
+def remove_path(path: Path) -> None:
+    if not path.exists():
+        return
+    log(f"Eliminando {path}")
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+        return
+    try:
+        path.unlink()
+    except OSError as error:
+        log(f"No se pudo eliminar {path}: {error}")
 
 
-def find_iscc() -> str | None:
-    found = shutil.which("iscc") or shutil.which("ISCC") or shutil.which("iscc.exe")
-    if found:
-        return found
-    candidates = [
-        Path(os.environ.get("ProgramFiles", "")) / "Inno Setup 6" / "ISCC.exe",
-        Path(os.environ.get("ProgramFiles(x86)", "")) / "Inno Setup 6" / "ISCC.exe",
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Inno Setup 6" / "ISCC.exe",
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return str(candidate)
-    return None
+def clean_stale_artifacts(dry_run: bool) -> None:
+    step("Limpieza de artefactos anteriores")
+    for path in (ROOT / "dist" / "3XS.zip", ROOT / "dist" / "installer"):
+        if dry_run:
+            if path.exists():
+                log(f"[dry-run] eliminar {path}")
+            continue
+        remove_path(path)
 
 
-def build_installer(args: argparse.Namespace) -> Path | None:
-    if args.skip_installer:
-        return None
+def cleanup_build(venv: Path | None, keep_env: bool, dry_run: bool) -> None:
+    step("Limpieza del entorno de build")
+    if keep_env:
+        log("Se conserva el entorno y los archivos intermedios (--keep-env).")
+        return
 
-    step("Instalador (Inno Setup)")
-    if platform.system() != "Windows":
-        log("Inno Setup solo aplica a Windows; se omite el instalador.")
-        return None
+    targets: list[Path] = [ROOT / "build"]
+    if venv is not None:
+        try:
+            inside_repo = venv.resolve().is_relative_to(ROOT.resolve())
+        except OSError:
+            inside_repo = False
+        if inside_repo:
+            targets.insert(0, venv)
+        else:
+            log(f"Se omite el entorno externo: {venv}")
 
-    iscc = find_iscc()
-    if not iscc:
-        print("Aviso: Inno Setup 6 no encontrado. Se omite el instalador.")
-        print("Instalalo desde https://jrsoftware.org/isdl.php y vuelve a ejecutar.")
-        return None
-
-    run([iscc, "installer.iss"], dry_run=args.dry_run)
-    return ROOT / "dist" / "installer" / "3XS-setup-0.1.0.exe"
+    for path in targets:
+        if dry_run:
+            log(f"[dry-run] eliminar {path}")
+            continue
+        remove_path(path)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Build end-to-end de 3XS (entorno, deps, PyInstaller, ZIP e instalador).",
+        description="Build end-to-end de 3XS (entorno, deps y PyInstaller).",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    parser.add_argument("--skip-installer", action="store_true", help="No genera el instalador.")
     parser.add_argument("--skip-deps", action="store_true", help="No instala dependencias.")
-    parser.add_argument("--skip-zip", action="store_true", help="No genera dist/3XS.zip.")
+    parser.add_argument(
+        "--keep-env",
+        action="store_true",
+        help="Conserva .venv-build y build/ despues del build.",
+    )
     parser.add_argument("--no-clean", action="store_true", help="No pasa --clean a PyInstaller.")
     parser.add_argument("--ignore-lock", action="store_true", help="Ignora requirements.lock.")
     parser.add_argument(
@@ -281,15 +279,16 @@ def main(argv: list[str] | None = None) -> int:
         log("Aviso: el repo esta dentro de OneDrive. OneDrive puede bloquear archivos")
         log("       durante el build. Pausa la sincronizacion o construye fuera de OneDrive.")
 
-    python = resolve_python(args)
+    clean_stale_artifacts(args.dry_run)
+
+    python, venv = resolve_python(args)
     if not args.dry_run:
         log(f"Python de build: {python}")
 
     try:
         install_deps(python, args)
         exe = build_binary(python, args)
-        zip_path = make_zip(args)
-        installer = build_installer(args)
+        cleanup_build(venv, args.keep_env, args.dry_run)
     except SystemExit:
         if inside_onedrive(ROOT):
             print()
@@ -298,11 +297,7 @@ def main(argv: list[str] | None = None) -> int:
         raise
 
     step("Listo")
-    print(f"Ejecutable: {exe}")
-    if zip_path:
-        print(f"ZIP:        {zip_path}")
-    if installer:
-        print(f"Instalador: {installer}")
+    print(f"Archivo .exe disponible en: {exe}")
     return 0
 
 

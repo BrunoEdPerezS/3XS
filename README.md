@@ -228,8 +228,8 @@ Desde el build empaquetado:
 dist\3XS\3XS.exe
 ```
 
-También se puede distribuir `dist\3XS.zip`: se descomprime en una carpeta y se
-ejecuta `3XS.exe`. No se debe separar `3XS.exe` de la carpeta `_internal`.
+Para distribuir, copiá la carpeta `dist\3XS` completa y ejecutá `3XS.exe`. No se
+debe separar `3XS.exe` de la carpeta `_internal`.
 
 La aplicación abre una ventana de pywebview que apunta a un servidor local en
 `127.0.0.1`. Todo el procesamiento ocurre en la misma máquina.
@@ -477,9 +477,9 @@ tests/            Pruebas unitarias y de API
 config.json       Defaults de la CLI
 requirements*.txt Dependencias
 stemsep.spec      Configuración de PyInstaller
-build.py          Script de build multiplataforma (entorno + deps + PyInstaller + ZIP + instalador)
+build.py          Script de build multiplataforma (entorno + deps + PyInstaller)
 requirements.lock Versiones fijas para builds reproducibles
-installer.iss     Script de Inno Setup
+installer.iss     Script de Inno Setup (no usado por build.py)
 openspec/         Especificaciones y cambios del proyecto
 LICENSE           Licencia MIT
 ```
@@ -535,7 +535,6 @@ python build.py
 1. **Requisitos previos**
    - Windows 10/11 (recomendado; la interfaz usa Microsoft Edge WebView2).
    - Python 3.10-3.13 disponible en el `PATH` (`python --version`).
-   - Opcional: **Inno Setup 6** para generar el instalador.
    - Si tenés GPU NVIDIA: driver actualizado. El script instala PyTorch CUDA
      automáticamente si detecta `nvidia-smi`.
 2. **Clonar el repositorio e ingresar a la carpeta**
@@ -553,21 +552,16 @@ python build.py
    python build.py
    ```
 
-5. **Verificar los artefactos** generados en `dist/`:
-
-   ```text
-   dist/3XS/3XS.exe
-   dist/3XS.zip
-   dist/installer/3XS-setup-0.1.0.exe   (si Inno Setup está instalado)
-   ```
+5. **Verificar el ejecutable** generado en `dist/3XS/`. El script no crea ZIP
+   ni instalador: solo deja el `.exe` y su carpeta `_internal`.
 
 6. **Probar el ejecutable** desde `dist/3XS/3XS.exe`. Mantené la carpeta
    `_internal` junto al ejecutable; el modo `onedir` la necesita.
 
-Si querés un build sin GPU o sin instalador:
+Para forzar un build sin GPU:
 
 ```bash
-python build.py --cpu --skip-installer
+python build.py --cpu
 ```
 
 `build.py` funciona en Windows, Linux y macOS. Por defecto crea o reutiliza un
@@ -583,22 +577,20 @@ Qué hace `build.py`:
    y luego `requirements.txt` y `requirements-app.txt` con las versiones fijas
    de `requirements.lock`.
 4. Ejecuta PyInstaller.
-5. Genera `dist/3XS.zip`.
-6. En Windows, si encuentra **Inno Setup 6**, genera el instalador.
+5. Deja el ejecutable en `dist/3XS` y limpia `.venv-build`, `build/` y los
+   artefactos intermedios. Con `--keep-env` conserva el entorno.
 
 No hace falta activar ningún entorno a mano.
 
 > 3XS está pensado para Windows (WebView2). En Linux o macOS el build puede
-> completar, pero el binario resultante no tendrá la misma interfaz ni el
-> instalador.
+> completar, pero el binario resultante no tendrá la misma interfaz.
 
 ### 13.2 Opciones
 
 | Flag | Efecto |
 |---|---|
-| `--skip-installer` | No genera el instalador |
 | `--skip-deps` | No reinstala dependencias (entorno ya listo) |
-| `--skip-zip` | No genera `dist/3XS.zip` |
+| `--keep-env` | Conserva `.venv-build` y `build/` después del build |
 | `--cpu` | Instala PyTorch de CPU en vez de CUDA |
 | `--gpu` | Fuerza la instalación de PyTorch CUDA |
 | `--use-current-python` | Usa el Python actual en vez de `.venv-build` |
@@ -611,22 +603,23 @@ No hace falta activar ningún entorno a mano.
 Ejemplos:
 
 ```bash
-python build.py --skip-installer         # solo exe + ZIP
-python build.py --cpu --skip-installer   # build sin GPU
-python build.py --skip-deps --use-current-python
+python build.py                         # build completo y limpieza
+python build.py --cpu                   # build sin GPU
+python build.py --keep-env --skip-deps  # reutiliza el entorno actual
 ```
 
 ### 13.3 Resultados
 
 ```text
-dist/3XS/3XS.exe                      (Windows)
-dist/3XS/3XS                          (Linux/macOS)
-dist/3XS.zip
-dist/installer/3XS-setup-0.1.0.exe    (Windows + Inno Setup)
+dist/3XS/3XS.exe      (Windows)
+dist/3XS/3XS          (Linux/macOS)
+dist/3XS/_internal/   (dependencias junto al ejecutable)
 ```
 
 Notas:
 
+- `build.py` no genera ZIP ni instalador: solo el ejecutable.
+- Al terminar elimina `.venv-build` y `build/`; usá `--keep-env` para conservarlos.
 - El ejecutable no está firmado. Windows puede mostrar SmartScreen.
 - Si el repo está dentro de OneDrive, pausá la sincronización antes de buildear:
   OneDrive puede bloquear archivos de `dist/` y hacer fallar PyInstaller.
